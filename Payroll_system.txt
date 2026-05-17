@@ -1,0 +1,188 @@
+--1. Create employees, attendance, payroll, and backup_payroll
+tables with constraints.
+-- create Employees Table
+create table
+employees(emp_id int primary key, emp_name varchar2(100),
+designation varchar2(100), salary int, hire_date date);
+-- add check salary constraint in employees table
+alter table employees
+add constraint check_sal check(salary>0);
+-- create attendance Table
+create table
+attendance(att_id int primary key, emp_id int, present_days
+int, att_month int, att_year int);
+--add constraints in attendance table
+alter table attendance
+add(constraint fk_emp_id_att foreign key(emp_id) references
+employees(emp_id),
+ constraint check_present_days check(present_days between 0
+and 31),
+ constraint check_month check(att_month between 1 and 12),
+ constraint check_year check(att_year > 2000)
+);
+--Create Payroll Table
+create table
+payroll(payroll_id number generated always as identity primary
+key, emp_id int, base_salary int, bonus int, deductions int,
+net_salary int, pay_month int, pay_year int);
+--add constraint in Payroll
+alter table payroll
+add constraint fk_emp_id_payroll foreign key(emp_id)
+references employees(emp_id);
+-- create backup payroll table
+create table backup_payroll(backup_id number generated always
+as identity primary key, payroll_id int, emp_id int,
+base_salary int, bonus int, deductions int, net_salary int,
+pay_month int, pay_year int, operation varchar2(100),
+operation_date date);
+-- 2. Create a trigger to log insert, update, delete
+operations on payroll to backup_payroll.
+-- create backup after inserting in payroll
+create or replace trigger insertTrigger
+after insert on payroll
+for each row
+begin
+ insert into backup_payroll(payroll_id, emp_id,
+base_salary, bonus, deductions, net_salary, pay_month,
+pay_year, operation, operation_date)
+
+values(:new.payroll_id, :new.emp_id, :new.base_salary, :new.bo
+nus, :new.deductions, :new.net_salary, :new.pay_month, :new.pa
+y_year, 'INSERT', sysdate);
+end;
+-- create backup after updating in payroll
+create or replace trigger updateTrigger
+after update on payroll
+for each row
+begin
+ insert into backup_payroll(payroll_id, emp_id,
+base_salary, bonus, deductions, net_salary, pay_month,
+pay_year, operation, operation_date)
+
+values(:new.payroll_id, :new.emp_id, :new.base_salary, :new.bo
+nus, :new.deductions, :new.net_salary, :new.pay_month, :new.pa
+y_year, 'UPDATE', sysdate);
+end;
+-- create backup after Deleting in payroll
+create or replace trigger deleteTrigger
+before delete on payroll
+for each row
+begin
+ insert into backup_payroll(payroll_id, emp_id,
+base_salary, bonus, deductions, net_salary, pay_month,
+pay_year, operation, operation_date)
+
+values(:old.payroll_id, :old.emp_id, :old.base_salary, :old.bo
+nus, :old.deductions, :old.net_salary, :old.pay_month, :old.pa
+y_year, 'DELETE', sysdate);
+end;
+-- autodeduct if present_days is less than 15
+create or replace trigger autodeduct
+before insert or update on payroll
+for each row
+declare v_present_days int;
+begin
+ select present_days into v_present_days from attendance
+where emp_id=:new.emp_id and att_month=:new.pay_month and
+att_year = :new.pay_year;
+ if v_present_days < 15 then
+ :new.deductions := 1000;
+ end if;
+ :new.net_salary := :new.base_salary + :new.bonus
+- :new.deductions;
+end;
+-- 3. Write manage_payroll procedure to handle insert, update,
+delete, and show operations.
+-- Procedure for managing Payroll
+create or replace Procedure manage_payroll(p_emp_id in int,
+p_month in int, p_year in int, p_action in varchar)
+is
+ v_base_salary int;
+ v_present_days int;
+ v_bonus int := 0;
+ v_deduction int := 0;
+ v_net_salary int;
+begin
+ if upper(p_action) = 'INSERT' then
+ select salary into v_base_salary from employees where
+emp_id = p_emp_id;
+ select present_days into v_present_days from
+attendance where emp_id = p_emp_id and att_month=p_month and
+att_year=p_year;
+ if v_present_days > 25 then
+ v_bonus := 1000;
+ end if;
+ if v_present_days < 20 then
+ v_deduction := 500;
+ end if;
+ v_net_salary := v_base_salary + v_bonus - v_deduction;
+ insert into payroll(emp_id, base_salary, bonus,
+deductions, net_salary, pay_month, pay_year)
+ values(p_emp_id, v_base_salary, v_bonus, v_deduction,
+v_net_salary, p_month, p_year);
+
+ elsif upper(p_action) = 'UPDATE' then
+ select salary into v_base_salary from employees where
+emp_id = p_emp_id;
+ select present_days into v_present_days from
+attendance where emp_id = p_emp_id and att_month=p_month and
+att_year=p_year;
+ if v_present_days > 25 then
+ v_bonus := 1000;
+ end if;
+ if v_present_days < 20 then
+ v_deduction := 500;
+ end if;
+ v_net_salary := v_base_salary + v_bonus - v_deduction;
+ update payroll set base_salary = v_base_salary , bonus
+= v_bonus , deductions = v_deduction , net_salary =
+v_net_salary
+ where emp_id = p_emp_id and pay_month=p_month and
+pay_year=p_year;
+ elsif upper(p_action) = 'DELETE' then
+ delete from payroll where emp_id = p_emp_id and
+pay_month=p_month and pay_year=p_year;
+
+ elsif upper(p_action) = 'SHOW' then
+ for rec in(select * from payroll where emp_id =
+p_emp_id and pay_month=p_month and pay_year=p_year)
+ loop DBMS_OUTPUT.PUT_LINE(
+ 'Payroll ID: ' || rec.payroll_id ||
+ ', Base: ' || rec.base_salary ||
+ ', Bonus: ' || rec.bonus ||
+ ', Deduction: ' || rec.deductions ||
+ ', Net: ' || rec.net_salary
+ );
+ end loop;
+
+ end if;
+end;
+-- 4. Insert dummy data for one employee and their attendance
+for July 2025.
+insert into employees(emp_id, emp_name, designation, salary,
+hire_date)
+values (1, 'John', 'Developer', 5000,
+TO_DATE('2024-01-01','YYYY-MM-DD'));
+insert into attendance(att_id, emp_id, present_days,
+att_month, att_year)
+values (1, 1, 18, 7, 2025);
+-- 5. Execute manage_payroll to insert payroll and verify
+payroll and backup_payroll tables.
+begin
+ manage_payroll(1, 7, 2025, 'INSERT');
+end;
+-- 6. Query using inner join to show employee names, base
+salary, and net salary.
+select emp_name, base_salary, net_salary from employees inner
+join payroll on employees.emp_id = payroll.emp_id
+-- 7. Query using subquery in WHERE clause to list employees
+with above-average attendance.
+select emp_name from employees where emp_id in (
+ select emp_id from attendance where present_days > (
+ select avg(present_days) from attendance
+ )
+);
+-- 8. Query using group by to show total deductions per
+employee.
+select emp_id, sum(deductions) as total_deduction from payroll
+group by emp_id
